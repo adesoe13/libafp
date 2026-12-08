@@ -13,6 +13,10 @@
 #include <string_view>
 #include <vector>
 
+#ifndef _WIN32
+#include <sys/wait.h>
+#endif
+
 #include "json.hpp"
 #include "libafp/libafp.hpp"
 #include "synthetic_ap2.hpp"

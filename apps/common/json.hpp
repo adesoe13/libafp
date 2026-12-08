@@ -16,7 +16,7 @@ class Value {
 public:
     enum class Type : std::uint8_t { Null = 0, Bool, Number, String, Array, Object };
     using Array = std::vector<Value>;
-    using Member = std::pair<std::string, Value>;
+    struct Member;
     using Object = std::vector<Member>;
 
     Type type = Type::Null;
@@ -28,6 +28,13 @@ public:
     std::string text;
     Array items;
     Object members;
+
+    Value();
+    Value(const Value&);
+    Value(Value&&) noexcept;
+    Value& operator=(const Value&);
+    Value& operator=(Value&&) noexcept;
+    ~Value();
 
     [[nodiscard]] static Value null() { return {}; }
     [[nodiscard]] static Value of(bool value) {
@@ -80,27 +87,15 @@ public:
         items.push_back(std::move(value));
         return *this;
     }
-    Value& set(std::string key, Value value) & {
-        members.emplace_back(std::move(key), std::move(value));
-        return *this;
-    }
+    Value& set(std::string key, Value value) &;
     Value push(Value value) && {
         items.push_back(std::move(value));
         return std::move(*this);
     }
-    Value set(std::string key, Value value) && {
-        members.emplace_back(std::move(key), std::move(value));
-        return std::move(*this);
-    }
+    Value set(std::string key, Value value) &&;
 
     [[nodiscard]] bool is(Type expected) const noexcept { return type == expected; }
-    [[nodiscard]] const Value* find(std::string_view key) const noexcept {
-        if (type != Type::Object) return nullptr;
-        for (const auto& [name, value] : members) {
-            if (name == key) return &value;
-        }
-        return nullptr;
-    }
+    [[nodiscard]] const Value* find(std::string_view key) const noexcept;
     [[nodiscard]] Value* find(std::string_view key) noexcept {
         return const_cast<Value*>(static_cast<const Value*>(this)->find(key));
     }
@@ -124,6 +119,37 @@ public:
         return type == Type::Array ? items : empty;
     }
 };
+
+struct Value::Member {
+    std::string key;
+    Value value;
+};
+
+// Define the special members after the vector's element type is complete.
+inline Value::Value() = default;
+inline Value::Value(const Value&) = default;
+inline Value::Value(Value&&) noexcept = default;
+inline Value& Value::operator=(const Value&) = default;
+inline Value& Value::operator=(Value&&) noexcept = default;
+inline Value::~Value() = default;
+
+inline Value& Value::set(std::string key, Value value) & {
+    members.emplace_back(std::move(key), std::move(value));
+    return *this;
+}
+
+inline Value Value::set(std::string key, Value value) && {
+    set(std::move(key), std::move(value));
+    return std::move(*this);
+}
+
+inline const Value* Value::find(std::string_view key) const noexcept {
+    if (type != Type::Object) return nullptr;
+    for (const auto& [name, value] : members) {
+        if (name == key) return &value;
+    }
+    return nullptr;
+}
 
 struct ParseResult {
     bool ok = false;
@@ -535,9 +561,9 @@ inline void write_value(std::string& out, const Value& v, std::size_t indent) {
             out += "{\n";
             for (std::size_t i = 0; i < v.members.size(); ++i) {
                 out += inner_pad;
-                write_string(out, v.members[i].first);
+                write_string(out, v.members[i].key);
                 out += ": ";
-                write_value(out, v.members[i].second, indent + 2u);
+                write_value(out, v.members[i].value, indent + 2u);
                 out += i + 1u < v.members.size() ? ",\n" : "\n";
             }
             out += pad;

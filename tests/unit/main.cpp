@@ -4935,6 +4935,7 @@ int main() {
     run("embedded_stage", test_embedded_stage);
     run("stage_goto", test_stage_goto_rewind_and_forward_skip);
     run("aeplib", test_aeplib_builtins_and_rect_mask);
+    run("deep_goto_placement_frames", test_deep_goto_uses_placement_frames);
     run("depth_bias_regression", test_get_instance_at_depth_negative_bias);
     run("emit_draw_list", test_emit_draw_list_scopes);
     run("host_surface", test_host_surface_paths_and_properties);
