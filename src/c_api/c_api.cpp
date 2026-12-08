@@ -3,10 +3,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <new>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 #include "libafp/libafp.hpp"
@@ -98,8 +100,11 @@ private:
     }
 };
 
-[[nodiscard]] bool dialect_from_preset(AfpDialectPreset preset, afp::Dialect& out) noexcept {
-    switch (preset) {
+[[nodiscard]] bool dialect_from_preset(const AfpDialectPreset& preset, afp::Dialect& out) noexcept {
+    // A C caller can supply a value outside the C++ enum's range.
+    std::underlying_type_t<AfpDialectPreset> raw_preset{};
+    std::memcpy(&raw_preset, &preset, sizeof(raw_preset));
+    switch (raw_preset) {
         case AFP_DIALECT_AP2_MODERN: out = afp::Dialect::ap2_modern(); return true;
         case AFP_DIALECT_AP2_LEGACY: out = afp::Dialect::ap2_legacy(); return true;
         case AFP_DIALECT_SWF_SCREEN: out = afp::Dialect::swf_screen(); return true;
