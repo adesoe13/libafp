@@ -1,0 +1,188 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  windows-msvc:
+    name: Windows (MSVC + Ninja)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up MSVC x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Ninja
+        run: pip install ninja
+
+      - name: Repository integrity gate
+        run: python tools/check_repo.py
+
+      - name: Configure (headless + C API)
+        run: cmake --preset win-msvc-debug
+
+      - name: Build (/W4 /WX)
+        run: cmake --build --preset win-msvc-debug
+
+      - name: Test (libafp.unit + libafp.c_api)
+        run: ctest --preset win-msvc-debug
+
+      - name: Install to staging prefix
+        run: cmake --install build/win-msvc-debug --prefix "${{ github.workspace }}/.local/phase4_smoke/install"
+
+      - name: Build & run external find_package consumer (C++20 + C11)
+        shell: pwsh
+        run: |
+          cmake -S tests/consumer -B .local/phase4_smoke/consumer -G Ninja `
+            -DCMAKE_BUILD_TYPE=Debug `
+            -DCMAKE_PREFIX_PATH="${{ github.workspace }}/.local/phase4_smoke/install"
+          cmake --build .local/phase4_smoke/consumer
+          & .local/phase4_smoke/consumer/consumer_cpp.exe
+          & .local/phase4_smoke/consumer/consumer_c.exe
+
+  unix:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu (GCC + Ninja)
+            os: ubuntu-latest
+            cc: gcc
+            cxx: g++
+          - name: Ubuntu (Clang + Ninja)
+            os: ubuntu-latest
+            cc: clang
+            cxx: clang++
+          - name: macOS (AppleClang + Ninja)
+            os: macos-latest
+            cc: clang
+            cxx: clang++
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Ninja (Linux)
+        if: runner.os == 'Linux'
+        run: command -v ninja || (sudo apt-get update && sudo apt-get install -y ninja-build)
+
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: command -v ninja || brew install ninja
+
+      - name: Repository integrity gate
+        run: python3 tools/check_repo.py
+
+      - name: Configure (headless + C API)
+        run: >
+          cmake --preset unix-debug
+          -DCMAKE_C_COMPILER=${{ matrix.cc }}
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+
+      - name: Build (-Wall -Wextra -Wpedantic -Werror)
+        run: cmake --build --preset unix-debug
+
+      - name: Test (libafp.unit + libafp.c_api)
+        run: ctest --preset unix-debug
+
+      - name: Install to staging prefix
+        run: cmake --install build/unix-debug --prefix "$GITHUB_WORKSPACE/.local/phase4_smoke/install"
+
+      - name: Build & run external find_package consumer (C++20 + C11)
+        run: |
+          cmake -S tests/consumer -B .local/phase4_smoke/consumer -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
+            -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/.local/phase4_smoke/install"
+          cmake --build .local/phase4_smoke/consumer
+          ./.local/phase4_smoke/consumer/consumer_cpp
+          ./.local/phase4_smoke/consumer/consumer_c
+
+  linux-sanitizers:
+    name: Linux (Clang ASan + UBSan)
+    runs-on: ubuntu-latest
+    env:
+      SAN_FLAGS: -fsanitize=address,undefined -fno-omit-frame-pointer -g
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Ninja
+        run: command -v ninja || (sudo apt-get update && sudo apt-get install -y ninja-build)
+
+      - name: Repository integrity gate
+        run: python3 tools/check_repo.py
+
+      - name: Configure (headless + C API, ASan + UBSan)
+        run: >
+          cmake --preset unix-debug
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_C_FLAGS="${SAN_FLAGS}"
+          -DCMAKE_CXX_FLAGS="${SAN_FLAGS}"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+
+      - name: Build (-Wall -Wextra -Wpedantic -Werror + sanitizers)
+        run: cmake --build --preset unix-debug
+
+      - name: Test (libafp.unit + libafp.c_api + libafp.inspect_audit under ASan/UBSan)
+        run: ctest --preset unix-debug --output-on-failure
+
+  embedded:
+    name: Embedded parent (add_subdirectory)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ninja
+        run: command -v ninja || (sudo apt-get update && sudo apt-get install -y ninja-build)
+
+      - name: Generate embedded parent project
+        run: |
+          mkdir -p .local/phase4_smoke/embedded
+          cat > .local/phase4_smoke/embedded/CMakeLists.txt <<'EOF'
+          cmake_minimum_required(VERSION 3.24)
+          project(embedded_parent LANGUAGES C CXX)
+          add_subdirectory("${LIBAFP_SOURCE_DIR}" libafp_build)
+          add_executable(embedded_app "${LIBAFP_SOURCE_DIR}/tests/consumer/main.cpp")
+          target_link_libraries(embedded_app PRIVATE libafp::core)
+          target_compile_features(embedded_app PRIVATE cxx_std_20)
+          EOF
+
+      - name: Configure & build embedded parent
+        run: |
+          cmake -S .local/phase4_smoke/embedded -B .local/phase4_smoke/embedded/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DLIBAFP_SOURCE_DIR="$GITHUB_WORKSPACE"
+          cmake --build .local/phase4_smoke/embedded/build
+
+      - name: Run embedded app
+        run: ./.local/phase4_smoke/embedded/build/embedded_app
+
+      - name: Verify no test/CLI/install pollution
+        run: |
+          test ! -f .local/phase4_smoke/embedded/build/CTestTestfile.cmake
+          test ! -f .local/phase4_smoke/embedded/build/libafp_build/CTestTestfile.cmake
+          test ! -f .local/phase4_smoke/embedded/build/libafp_build/afp_inspect
+          ! grep -q 'file(INSTALL' .local/phase4_smoke/embedded/build/libafp_build/cmake_install.cmake
+          cmake --install .local/phase4_smoke/embedded/build --prefix .local/phase4_smoke/embedded/staging
+          test -z "$(find .local/phase4_smoke/embedded/staging -type f 2>/dev/null)"

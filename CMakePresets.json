@@ -1,0 +1,116 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "LIBAFP_BUILD_TESTS": "ON",
+        "LIBAFP_BUILD_CLI": "ON",
+        "LIBAFP_BUILD_C_API": "ON",
+        "LIBAFP_BUILD_GPU_SDL": "OFF",
+        "LIBAFP_BUILD_VIEWER": "OFF"
+      }
+    },
+    {
+      "name": "win-msvc-debug",
+      "displayName": "Windows MSVC Debug (Ninja)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl"
+      }
+    },
+    {
+      "name": "win-msvc-release",
+      "displayName": "Windows MSVC Release (Ninja)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl"
+      }
+    },
+    {
+      "name": "win-msvc-gpu-debug",
+      "displayName": "Windows MSVC GPU Debug (Ninja)",
+      "inherits": "win-msvc-debug",
+      "cacheVariables": {
+        "LIBAFP_BUILD_GPU_SDL": "ON",
+        "LIBAFP_BUILD_VIEWER": "ON"
+      }
+    },
+    {
+      "name": "win-msvc-gpu-release",
+      "displayName": "Windows MSVC GPU Release (Ninja)",
+      "inherits": "win-msvc-gpu-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "unix-debug",
+      "displayName": "Linux/macOS Debug (Ninja)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "unix-release",
+      "displayName": "Linux/macOS Release (Ninja)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "win-msvc-debug", "configurePreset": "win-msvc-debug" },
+    { "name": "win-msvc-release", "configurePreset": "win-msvc-release" },
+    { "name": "win-msvc-gpu-debug", "configurePreset": "win-msvc-gpu-debug" },
+    { "name": "win-msvc-gpu-release", "configurePreset": "win-msvc-gpu-release" },
+    { "name": "unix-debug", "configurePreset": "unix-debug" },
+    { "name": "unix-release", "configurePreset": "unix-release" }
+  ],
+  "testPresets": [
+    {
+      "name": "win-msvc-debug",
+      "configurePreset": "win-msvc-debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "win-msvc-release",
+      "configurePreset": "win-msvc-release",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "win-msvc-gpu-debug",
+      "configurePreset": "win-msvc-gpu-debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "win-msvc-gpu-release",
+      "configurePreset": "win-msvc-gpu-release",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "unix-debug",
+      "configurePreset": "unix-debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "unix-release",
+      "configurePreset": "unix-release",
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}
